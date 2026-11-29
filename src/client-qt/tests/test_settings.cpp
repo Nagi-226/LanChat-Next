@@ -63,7 +63,7 @@ int main(int argc,char** argv){
     auto* restore=profiles.findChild<QPushButton*>("boardAiRestoreProfile");
     assert(tabs&&tabs->count()==3&&endpoint&&model&&key&&save&&probe&&restore);
     tabs->setCurrentIndex(1);assert(key->text().isEmpty());key->setText("gpt-fixture");save->click();
-    tabs->setCurrentIndex(2);assert(endpoint->text().isEmpty()&&key->text().isEmpty());
+    tabs->setCurrentIndex(2);assert(endpoint->text()=="https://api.weelinking.com/v1"&&model->text()=="claude-sonnet-5-5"&&key->text().isEmpty());
     endpoint->setText("https://example.invalid/v1");model->setText("third-fixture");save->click();
     tabs->setCurrentIndex(0);
     assert(model->text()=="fixture"&&key->text().isEmpty()&&restore->isEnabled());

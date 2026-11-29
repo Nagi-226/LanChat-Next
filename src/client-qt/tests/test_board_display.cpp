@@ -146,6 +146,8 @@ int main(int argc,char** argv)
         auto* immersion=dialog.findChild<QPushButton*>("boardWhale_immersion");auto* volume=dialog.findChild<QComboBox*>("boardWhaleVolume");
         auto* dragon=dialog.findChild<QPushButton*>("boardWhale_immersion_dragon");
         auto* speechStatus=dialog.findChild<QLabel*>("boardWhaleSpeechStatus");
+        auto* claude=dialog.findChild<QPushButton*>("boardWhale_immersion_claude");
+        assert(claude&&!claude->isEnabled()&&!bridge.navigate("immersion_claude"));
         assert(immersion&&volume&&dragon&&speechStatus&&!immersion->isEnabled()&&!dragon->isEnabled());
         save(bridge.profileDirectory()+"/fake-display.json",{{"terminal_ready",true},{"navigation",true},{"immersion_supported",true},{"pcm_supported",true},{"view",QJsonObject{{"page",0},{"immersion",true},{"volume",30}}}});
         assert(waitFor([&]{return immersion->isEnabled()&&volume->currentData().toInt()==30;}));
@@ -156,6 +158,10 @@ int main(int argc,char** argv)
         assert(waitFor([&]{return dragon->isEnabled()&&speechStatus->text().contains("GPT 白龙娘");}));
         QTest::mouseClick(dragon,Qt::LeftButton);assert(request.open(QIODevice::ReadOnly));
         assert(QJsonDocument::fromJson(request.readAll()).object().value("action").toString()=="immersion_dragon");request.close();assert(request.remove());
+        save(bridge.profileDirectory()+"/fake-display.json",{{"terminal_ready",true},{"navigation",true},{"immersion_supported",true},{"dragon_supported",true},{"claude_supported",true},{"pcm_supported",true},{"view",QJsonObject{{"page",0},{"immersion",true},{"persona","claude"},{"volume",30}}}});
+        assert(waitFor([&]{return claude->isEnabled()&&speechStatus->text().contains("Claude 娘");}));
+        QTest::mouseClick(claude,Qt::LeftButton);assert(request.open(QIODevice::ReadOnly));
+        assert(QJsonDocument::fromJson(request.readAll()).object().value("action").toString()=="immersion_claude");request.close();assert(request.remove());
         save(bridge.profileDirectory()+"/fake-display.json",{{"terminal_ready",false},{"navigation",true},{"immersion_supported",true},{"pcm_supported",true}});
         assert(waitFor([&]{return !immersion->isEnabled()&&!dragon->isEnabled()&&!volume->isEnabled();}));
         auto* voice=dialog.findChild<QComboBox*>("boardWhaleVoice");assert(voice&&voice->currentData().toString()=="auto");

@@ -42,6 +42,8 @@ BoardConnection::BoardConnection(QObject* parent, const QString& profileDir) : Q
     cfg_.password = credentials::decryptSecret(s.value("board_bridge/secret").toByteArray());
     cfg_.gptAccountId = s.value("board_bridge/gpt_account_id",0).toInt();
     cfg_.gptPassword = credentials::decryptSecret(s.value("board_bridge/gpt_secret").toByteArray());
+    cfg_.claudeAccountId = s.value("board_bridge/claude_account_id",0).toInt();
+    cfg_.claudePassword = credentials::decryptSecret(s.value("board_bridge/claude_secret").toByteArray());
     cfg_.consolePath = s.value("board_bridge/console_path",
         QCoreApplication::applicationDirPath() + "/robomind-console/RoboMindConsole.exe").toString();
     registrationTimeout_.setSingleShot(true);
@@ -97,7 +99,7 @@ QVariantMap profileValues(const BoardConnection::AiProfile& profile, const QByte
 
 QString BoardConnection::aiProfileName(int slot)
 {
-    static const QStringList names{"DeepSeek","GPT","配置 3"};
+    static const QStringList names{"DeepSeek","GPT","配置 3 · Claude"};
     return names.value(slot);
 }
 
@@ -105,9 +107,9 @@ BoardConnection::AiProfile BoardConnection::aiProfile(int slot, bool verified) c
 {
     if (slot < 0 || slot >= AiProfileCount) return {};
     const auto p = QSettings().value(aiProfilePath(slot,verified)).toMap();
-    return {p.value("provider",slot == 2 ? "anthropic" : "openai").toString(),
-            p.value("endpoint",slot == 1 && !verified ? "https://agentrouter.org/v1" : "").toString(),
-            p.value("model",slot == 1 && !verified ? "gpt-6.2-sol" : "").toString(),
+    return {p.value("provider","openai").toString(),
+            p.value("endpoint",verified ? "" : slot == 1 ? "https://agentrouter.org/v1" : slot == 2 ? "https://api.weelinking.com/v1" : "").toString(),
+            p.value("model",verified ? "" : slot == 1 ? "gpt-6.2-sol" : slot == 2 ? "claude-sonnet-5-5" : "").toString(),
             credentials::decryptSecret(p.value("secret").toByteArray()),p.value("reasoning_effort").toString(),
             p.value("verified_at").toLongLong()};
 }
@@ -152,9 +154,11 @@ void BoardConnection::applyPrimaryAiProfile(const AiProfile& profile)
     if (restart) start();
 }
 
-void BoardConnection::applyGptAiProfile()
+void BoardConnection::applySecondaryAiProfile(int slot)
 {
-    if (running() && cfg_.gptAccountId > 0 && cfg_.gptAccountId != cfg_.accountId && !cfg_.gptPassword.isEmpty()) {
+    const bool bound = slot == 1 ? cfg_.gptAccountId > 0 && !cfg_.gptPassword.isEmpty() :
+        slot == 2 && cfg_.claudeAccountId > 0 && !cfg_.claudePassword.isEmpty();
+    if (running() && bound) {
         stop();
         start();
     }
@@ -192,6 +196,8 @@ void BoardConnection::saveConfig()
     s.setValue("board_bridge/secret", credentials::encryptSecret(cfg_.password));
     s.setValue("board_bridge/gpt_account_id",cfg_.gptAccountId);
     s.setValue("board_bridge/gpt_secret",credentials::encryptSecret(cfg_.gptPassword));
+    s.setValue("board_bridge/claude_account_id",cfg_.claudeAccountId);
+    s.setValue("board_bridge/claude_secret",credentials::encryptSecret(cfg_.claudePassword));
     s.setValue("board_bridge/console_path", cfg_.consolePath);
     s.setValue("board_bridge/voice_provider",cfg_.voiceProvider);
     if (cfg_.accountId > 0) s.setValue("board_account_id", cfg_.accountId);
@@ -273,21 +279,24 @@ void BoardConnection::launchConsole()
     env.insert("ROBOMIND_AI_MAX_TOKENS",QString::number(cfg_.aiMaxTokens));env.insert("ROBOMIND_AI_TIMEOUT_SECONDS",QString::number(cfg_.aiTimeoutSeconds));
     env.insert("ROBOMIND_AI_DAILY_LIMIT",QString::number(cfg_.aiDailyLimit));env.insert("ROBOMIND_AI_INTERVAL_SECONDS",QString::number(cfg_.aiIntervalSeconds));
     env.insert("ROBOMIND_AI_CONCURRENCY",QString::number(cfg_.aiConcurrency));env.insert("ROBOMIND_AI_USAGE_FILE",profileDir_+"/ai-usage.json");
-    for (const auto& name : env.keys())
-        if (name.startsWith("ROBOMIND_GPT_")) env.remove(name);
-    const auto gpt = aiProfile(1,true);
-    if (cfg_.gptAccountId > 0 && cfg_.gptAccountId != cfg_.accountId && !cfg_.gptPassword.isEmpty()
-        && gpt.verifiedAt > 0 && !gpt.endpoint.isEmpty() && !gpt.model.isEmpty() && !gpt.key.isEmpty()) {
-        env.insert("ROBOMIND_GPT_ENABLED","1");
-        env.insert("ROBOMIND_GPT_USER_ID",QString::number(cfg_.gptAccountId));
-        env.insert("ROBOMIND_GPT_PASSWORD",cfg_.gptPassword);
-        env.insert("ROBOMIND_GPT_PROVIDER",gpt.provider);
-        env.insert("ROBOMIND_GPT_ENDPOINT",gpt.endpoint);
-        env.insert("ROBOMIND_GPT_MODEL",gpt.model);
-        env.insert("ROBOMIND_GPT_REASONING_EFFORT",gpt.reasoningEffort);
-        env.insert("ROBOMIND_GPT_KEY",gpt.key);
-        env.insert("ROBOMIND_GPT_USAGE_FILE",profileDir_+"/gpt-ai-usage.json");
-    }
+    const auto bindAiProfile = [&](int slot, int account, const QString& password, const QString& role) {
+        const auto prefix = "ROBOMIND_" + role.toUpper() + "_";
+        for (const auto& name : env.keys()) if (name.startsWith(prefix)) env.remove(name);
+        const auto model = aiProfile(slot,true);
+        if (account <= 0 || account == cfg_.accountId || password.isEmpty() ||
+            model.verifiedAt <= 0 || model.endpoint.isEmpty() || model.model.isEmpty() || model.key.isEmpty()) return;
+        env.insert(prefix+"ENABLED","1");
+        env.insert(prefix+"USER_ID",QString::number(account));
+        env.insert(prefix+"PASSWORD",password);
+        env.insert(prefix+"PROVIDER",model.provider);
+        env.insert(prefix+"ENDPOINT",model.endpoint);
+        env.insert(prefix+"MODEL",model.model);
+        env.insert(prefix+"REASONING_EFFORT",model.reasoningEffort);
+        env.insert(prefix+"KEY",model.key);
+        env.insert(prefix+"USAGE_FILE",profileDir_+"/"+role+"-ai-usage.json");
+    };
+    bindAiProfile(1,cfg_.gptAccountId,cfg_.gptPassword,"gpt");
+    bindAiProfile(2,cfg_.claudeAccountId==cfg_.gptAccountId ? 0 : cfg_.claudeAccountId,cfg_.claudePassword,"claude");
     proc_.setProcessEnvironment(env);
     proc_.setWorkingDirectory(profileDir_);
     QStringList arguments={"--bridge", "--port", QString::number(cfg_.listenPort),
@@ -392,8 +401,8 @@ void BoardConnection::pollLogs(){
 bool BoardConnection::navigate(const QString& action,QString* requestId)
 {
     const auto display=snapshot().value("display").toObject();
-    const QStringList allowed={"home","inbox","ppm","link","device","detail","next","previous","read","scroll_down","scroll_up","lang_zh","lang_en","immersion","immersion_dragon","terminal","audio_test","stop_speech","volume_10","volume_20","volume_30","volume_40","volume_50"};
-    if(!display.value("terminal_ready").toBool()||!display.value("navigation").toBool()||!allowed.contains(action)||(action=="immersion_dragon"&&!display.value("dragon_supported").toBool())||QFile::exists(profileDir_+"/navigation.request"))return false;
+    const QStringList allowed={"home","inbox","ppm","link","device","detail","next","previous","read","scroll_down","scroll_up","lang_zh","lang_en","immersion","immersion_dragon","immersion_claude","terminal","audio_test","stop_speech","volume_10","volume_20","volume_30","volume_40","volume_50"};
+    if(!display.value("terminal_ready").toBool()||!display.value("navigation").toBool()||!allowed.contains(action)||(action=="immersion_dragon"&&!display.value("dragon_supported").toBool())||(action=="immersion_claude"&&!display.value("claude_supported").toBool())||QFile::exists(profileDir_+"/navigation.request"))return false;
     QSaveFile file(profileDir_+"/navigation.request");
     if(!file.open(QIODevice::WriteOnly))return false;
     const QString id=QUuid::createUuid().toString(QUuid::Id128);

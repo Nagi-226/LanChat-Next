@@ -118,6 +118,27 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
     };
     connect(bridge_,&BoardConnection::changed,gptState,refreshGpt);
     refreshGpt();
+    auto* claudeId = spin(2147483647, config.claudeAccountId, "boardClaudeAccountId");
+    claudeId->setSpecialValueText("不连接 Claude 账号");
+    auto* claudePassword = new QLineEdit(this);
+    claudePassword->setObjectName("boardClaudeAccountPassword");
+    claudePassword->setEchoMode(QLineEdit::Password);
+    claudePassword->setPlaceholderText(config.claudePassword.isEmpty()?"填写 LanChat 账号密码（与 API Key 分开）":"已加密保存，留空保留");
+    auto* claudeState = new QLabel(this);
+    claudeState->setWordWrap(true);
+    form->addRow("Claude 板端账号 ID",claudeId);
+    form->addRow("Claude 板端账号密码",claudePassword);
+    form->addRow("Claude 单聊状态",claudeState);
+    const auto refreshClaude = [this,claudeState] {
+        const auto data = bridge_->snapshot();
+        const auto ai = data.value("claude_ai").toObject();
+        const auto online = data.value("claude_lanchat_state").toString();
+        if (!bridge_->config().claudeAccountId) claudeState->setText("尚未绑定 Claude 的 LanChat 账号。");
+        else if (online.isEmpty()) claudeState->setText("等待 Claude 桥启动；请验证配置 3 并保存连接。");
+        else claudeState->setText(online + (ai.isEmpty()?QString(): " · " + ai.value("model").toString()));
+    };
+    connect(bridge_,&BoardConnection::changed,claudeState,refreshClaude);
+    refreshClaude();
     automatic_ = new QCheckBox("启动 LanChat 时自动连接板端桥", this);
     automatic_->setObjectName("boardAutoStart");
     automatic_->setChecked(config.autoStart);
@@ -255,7 +276,7 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
             profile.verifiedAt=QDateTime::currentMSecsSinceEpoch();
             if(!bridge_->saveAiProfile(slot,profile,true)){aiFeedback->setText("接口已响应，但无法保存验证结果。");return;}
             if(slot==0){bridge_->applyPrimaryAiProfile(profile);aiEnabled_->setChecked(true);}
-            else if(slot==1)bridge_->applyGptAiProfile();
+            else bridge_->applySecondaryAiProfile(slot);
             showProfile(slot);
             aiFeedback->setText(slot==0?"验证通过，DeepSeek 账号已应用此配置。":
                 slot==1&&bridge_->config().gptAccountId>0?"验证通过，已保存 GPT 单聊配置。":"验证通过，配置已保存。");
@@ -326,10 +347,10 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
     connect(voice,QOverload<int>::of(&QComboBox::activated),this,[this,voice]{if(!bridge_->setVoiceProvider(voice->currentData().toString()))voice->setCurrentIndex(qMax(0,voice->findData(bridge_->config().voiceProvider)));});
     auto* whaleButtons=new QGridLayout;
     int whaleIndex=0;
-    for(const auto& item:QList<QPair<QString,QString>>{{"鲸鱼娘 · 深蓝","immersion"},{"GPT 白龙娘 · 银白","immersion_dragon"},{"返回五页终端","terminal"},{"扬声器短音测试","audio_test"},{"停止说话","stop_speech"}}){
+    for(const auto& item:QList<QPair<QString,QString>>{{"鲸鱼娘 · 深蓝","immersion"},{"GPT 白龙娘 · 银白","immersion_dragon"},{"Claude 娘 · 铜橙","immersion_claude"},{"返回五页终端","terminal"},{"扬声器短音测试","audio_test"},{"停止说话","stop_speech"}}){
         auto* button=new QPushButton(item.first,this);button->setObjectName("boardWhale_"+item.second);whaleButtons->addWidget(button,whaleIndex/2,whaleIndex%2);++whaleIndex;
         connect(button,&QPushButton::clicked,this,[this,action=item.second]{if(!bridge_->navigate(action))stats_->setText("板端未就绪或不支持沉浸模式，请检查连接和固件。");});
-        const auto enableWhale=[this,button,action=item.second]{const auto d=bridge_->snapshot().value("display").toObject();button->setEnabled(d.value("terminal_ready").toBool()&&d.value("navigation").toBool()&&d.value("immersion_supported").toBool()&&(action!="immersion_dragon"||d.value("dragon_supported").toBool())&&(action!="audio_test"||d.value("pcm_supported").toBool()));};
+        const auto enableWhale=[this,button,action=item.second]{const auto d=bridge_->snapshot().value("display").toObject();button->setEnabled(d.value("terminal_ready").toBool()&&d.value("navigation").toBool()&&d.value("immersion_supported").toBool()&&(action!="immersion_dragon"||d.value("dragon_supported").toBool())&&(action!="immersion_claude"||d.value("claude_supported").toBool())&&(action!="audio_test"||d.value("pcm_supported").toBool()));};
         connect(bridge_,&BoardConnection::changed,button,enableWhale);enableWhale();
     }
     layout->addLayout(whaleButtons);
@@ -342,7 +363,7 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
         const auto s=bridge_->snapshot().value("speech").toObject();
         const auto view=bridge_->snapshot().value("display").toObject().value("view").toObject();
         const QString name=!view.value("immersion").toBool()?"五页终端":
-            view.value("persona").toString()=="dragon"?"GPT 白龙娘":"鲸鱼娘";
+            view.value("persona").toString()=="claude"?"Claude 娘":view.value("persona").toString()=="dragon"?"GPT 白龙娘":"鲸鱼娘";
         speechStatus->setText(QString("板端界面：%1 · 语音状态：%2 · 已完成 %3 段\n声线：%4\n%5")
             .arg(name,s.value("stage").toString("未连接")).arg(s.value("completed_segments").toInt())
             .arg(s.value("voice").toString("待连接")).arg(s.value("last_error").toString()));
@@ -369,7 +390,7 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
     actions->addStretch();
     actions->addWidget(close);
     outer->addLayout(actions);
-    connect(start, &QPushButton::clicked, this, [this,gptId,gptPassword,gptState] {
+    connect(start, &QPushButton::clicked, this, [this,gptId,gptPassword,gptState,claudeId,claudePassword,claudeState] {
         auto config = bridge_->config();
         config.listenPort = static_cast<quint16>(port_->value());
         config.target = target_->value();
@@ -392,8 +413,25 @@ BoardConnectionPanel::BoardConnectionPanel(BoardConnection* bridge, QWidget* par
             gptPassword->setFocus();
             return;
         }
+        const int claudeIdValue=claudeId->value();
+        if (claudeIdValue>0 && (claudeIdValue==config.accountId || claudeIdValue==gptIdValue)) {
+            claudeState->setText("Claude 必须使用独立的 LanChat 账号 ID。");
+            claudeId->setFocus();
+            return;
+        }
+        if (claudeIdValue!=config.claudeAccountId) config.claudePassword.clear();
+        config.claudeAccountId=claudeIdValue;
+        if (!claudeIdValue) config.claudePassword.clear();
+        else if (!claudePassword->text().isEmpty()) config.claudePassword=claudePassword->text();
+        if (claudeIdValue>0 && config.claudePassword.isEmpty()) {
+            claudeState->setText("请填写 Claude 的 LanChat 账号密码。");
+            claudePassword->setFocus();
+            return;
+        }
         bridge_->configure(config);
         bridge_->start();
+        claudePassword->clear();
+        claudePassword->setPlaceholderText(config.claudePassword.isEmpty()?"填写 LanChat 账号密码（与 API Key 分开）":"已加密保存，留空保留");
         gptPassword->clear();
         gptPassword->setPlaceholderText(config.gptPassword.isEmpty()?"填写 LanChat 账号密码（与 API Key 分开）":"已加密保存，留空保留");
     });

@@ -25,7 +25,7 @@ Avatar::Avatar(const QString& name, int diameter, QWidget* parent, int avatarId)
 {
     setFixedSize(diameter, diameter);
     setAttribute(Qt::WA_TranslucentBackground);
-    if (avatarId == 6201 || avatarId == 6202) {
+    if (avatarId >= 6201 && avatarId <= 6204) {
         const auto folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         QImageReader reader(folder + QStringLiteral("/avatars/%1.png").arg(avatarId), "png");
         const auto size = reader.size();

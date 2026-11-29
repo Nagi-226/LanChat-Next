@@ -27,6 +27,8 @@ public:
         QString password;
         int gptAccountId = 0;
         QString gptPassword;
+        int claudeAccountId = 0;
+        QString claudePassword;
         QString consolePath;
         QString voiceProvider="auto";
         bool logEnabled = false;
@@ -43,7 +45,7 @@ public:
     AiProfile aiProfile(int slot, bool verified = false) const;
     bool saveAiProfile(int slot, const AiProfile& profile, bool verified = false);
     void applyPrimaryAiProfile(const AiProfile& profile);
-    void applyGptAiProfile();
+    void applySecondaryAiProfile(int slot);
     static QString aiProfileName(int slot);
     void start();
     void stop();
