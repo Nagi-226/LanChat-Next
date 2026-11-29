@@ -46,6 +46,10 @@
 
 本机测试群「DS × GPT × Claude · 四人讨论」（2002）含 Nagi_226、DS、GPT 和 Claude；原三人群（2001）及历史保留。Console 一次配置一个讨论群，四人群需要在 `robomind-discussion.ini` 的 `[discussion]` 写入群 ID、群主 ID 和 `include_claude=true`，详见 [Console 四人讨论配置](https://github.com/Nagi-226/RoboMind_Console/blob/master/docs/ai-status-chat.md#claude-私聊与四人讨论)。
 
-群主使用 `/讨论 问题`，三位模型各回复一次，顺序为 DS → GPT → Claude。板端先代读问题，再按发言切换立绘、字幕和声音。讨论只把本轮问题和已发送的讨论发言提供给模型。
+群主使用 `/讨论 问题`，三位模型各回复一次，顺序为 DS → GPT → Claude。板端先播放问题，再按发言切换立绘、字幕和声音。讨论只把本轮问题和已发送的讨论发言提供给模型。
+
+在 Console 的群配置加入 `host_persona=nagi`，并准备板端本机头像和奥托主教风格声线后，Nagi_226 会在黑底静态头像画面上读出自己的问题，DS 从自己的回复开始出场。三位 AI 的圆括号动作备注仍显示在群聊和板端字幕中，语音只读对白。配套 S3 固件可在播放当前页时提前缓冲下一页。见 [Console 的群主播报设置](https://github.com/Nagi-226/RoboMind_Console/blob/master/docs/ai-status-chat.md#nagi_226-提问与翻页)。
 
 2026-11-29 的断网提示讨论（#93）中，三条回复均写入群历史。板端回执确认 4 次发言、13 段字幕和语音全部完成，Claude 使用琴团长风格声线。两张新头像已在本机成员列表和消息旁显示，本轮已通过用户验收。
+
+同一问题的第 101 轮复测完成 13 页和 9 次连续翻页。Claude 仍称 DS「小鲸鱼」、称 GPT「白龙前辈」；开头的「（轻轻整理衣襟）」保留在原文和字幕中，合成时跳过。用户确认验收通过。

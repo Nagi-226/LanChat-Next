@@ -158,4 +158,8 @@ Console 已为 DS 鲸鱼女仆和 GPT 白龙前辈加入独立的长期人设，
 
 **最终验收**：板端标题改为「Claude 大小姐」，LanChat 为 Claude 和 Nagi_226 加载本机头像。第 93 条断网提示讨论再次得到 DS → GPT → Claude 三条互答，板端完成 4 次播报、13 段字幕和音频（2 / 2 / 4 / 5），用户确认验收通过。配置和使用见[四人群测试](ai-status-chat.md#四人群测试)。
 
+**第 97 条断网提示复测**：群 2002 启用 `host_persona=nagi`。问题用 Nagi_226 的黑底静态照片与本地奥托主教风格音色播报，DS 从自己的回复出场；随后 GPT 补充、Claude 分别以「小鲸鱼」「白龙前辈」承接。板端完成 12 页字幕与语音（2 / 2 / 3 / 5），8 次页间停顿估算约 0.70–0.84 秒。DS 界面标题为「DS 大肥鱼」，状态统一为中文。音色与配置见 [Console 讨论播报说明](https://github.com/Nagi-226/RoboMind_Console/blob/master/docs/ai-status-chat.md)。
+
+**第 101 条断网提示复测（用户已验收）**：Nagi → DS → GPT → Claude 完成 13 页字幕与语音（2 / 3 / 3 / 5），9 次页间衔接均使用连续播放。Claude 的「（轻轻整理衣襟）」保留在原文和字幕中，语音合成跳过该备注。连续播放的对照数据、回退条件和测试边界见 [S3 翻页复测](https://github.com/Nagi-226/RoboMind-S3/blob/master/docs/claude-display.md#连续播放复测)。
+
 群聊首轮曾被同为 type 61 的在线状态通知打断。Console 现在按群 ID 区分名单回包与在线状态通知，保留显式错误处理。与 LCD 事故不同，这次是共用消息类型误判；依照交接约定分别记录失败、板端回执和实板回归。
